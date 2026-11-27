@@ -17,6 +17,8 @@ namespace VoidStunts
             new Preset { name = "DUSK", top = H("#22304a"), mid = H("#6c586a"), hor = H("#dc8a58"), fog = H("#8a6a66"), sun = H("#ff9858"), sunI = 2.1f, fogDensity = .0018f, dir = new Vector3(.7f, .16f, -.68f), cloud = .6f, windowGlow = 1.4f, windowTint = H("#ffc890"), exposure = .15f, bloom = .7f },
             new Preset { name = "NIGHT", top = H("#04060b"), mid = H("#0a0f18"), hor = H("#18202d"), fog = H("#121823"), sun = H("#9db2ff"), sunI = .45f, fogDensity = .0022f, dir = new Vector3(-.3f, .82f, .42f), cloud = .3f, stars = 1.2f, windowGlow = 2.4f, windowTint = H("#ffc68a"), exposure = .35f, bloom = 1f },
             new Preset { name = "HAZE", top = H("#d6d6d2"), mid = H("#e0e0dc"), hor = H("#ebebe7"), fog = H("#e5e5e1"), sun = H("#ffffff"), sunI = 1.6f, fogDensity = .0045f, dir = new Vector3(-.2f, .9f, -.3f), cloud = .1f, windowGlow = .2f, windowTint = H("#ffd2a0"), exposure = .05f, bloom = .3f },
+            // EMBER: the dusk.png frame — low sun straight down the start straight, rose haze, warm windows, deep plum overhead
+            new Preset { name = "EMBER", top = H("#3a2b4c"), mid = H("#a9607a"), hor = H("#f4a274"), fog = H("#c27a80"), sun = H("#ff9c6c"), sunI = 1.9f, fogDensity = .0021f, dir = new Vector3(.28f, .13f, .95f), cloud = .5f, windowGlow = 1.7f, windowTint = H("#ffb27a"), exposure = .2f, bloom = .85f },
         };
         static Color H(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
 

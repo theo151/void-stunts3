@@ -15,7 +15,7 @@ namespace VoidStunts
         public readonly HashSet<string> goals = new();
         public int statRings, statFlips; public float statBestLand, statLongAir;
         public bool driftOn; public float driftD, driftOff;
-        public Vector3 safeP; public float safeYaw;
+        public Vector3 safeP; public float safeYaw; public bool autoSafe = true;  // races set the respawn point at each gate instead
         readonly CarController car; readonly Level level; readonly LevelContext ctx;
 
         public System.Action<string, string, bool> onBank; public System.Action<string> onToast, onGoal, onSfx; public System.Action<float, Vector3, Vector3> onLand;
@@ -105,6 +105,7 @@ namespace VoidStunts
                                 if (tp.flips > 0) Goal("flip"); if (tp.maxAxis >= 2 || tp.rot >= 2) Goal("double");
                             }
                             if (level.Gap(a, pos)) Goal("gap");
+                            var sp = level.Special(a, pos); if (sp != null) { Goal(sp); onToast?.Invoke(sp.ToUpper() + " · NICE LINE"); }
                             if (landTag != null && landTag.StartsWith("land_")) Goal(landTag); else if (landTag != null) Goal("land_" + landTag);
                         }
                         statLongAir = Mathf.Max(statLongAir, a.t);
@@ -156,7 +157,7 @@ namespace VoidStunts
             if (comboT > 0) { comboT -= dt; if (comboT <= 0) mult = 1; }
             // safe spot
             bool allSafe = car.grounded == 4; if (allSafe) foreach (var w in car.wheels) if (w.tag == null || !w.tag.safe || !SAFE.Contains(w.tag.tagName)) allSafe = false;
-            if (allSafe && up.y > .95f && speed < 35 && Mathf.Abs(pos.x) < ctx.extent - 10 && Mathf.Abs(pos.z) < ctx.extent - 10) { safeT += dt; if (safeT > .4f) { safeT = 0; safeP = pos; safeYaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg; } }
+            if (autoSafe && allSafe && up.y > .95f && speed < 35 && Mathf.Abs(pos.x) < ctx.extent - 10 && Mathf.Abs(pos.z) < ctx.extent - 10) { safeT += dt; if (safeT > .4f) { safeT = 0; safeP = pos; safeYaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg; } }
             // stuck / upside down
             if ((up.y < .35f && speed < 3 && car.grounded < 3) || (speed < .4f && car.grounded < 3 && !car.frozen)) upsideT += dt; else upsideT = 0;
             if (upsideT > 1.4f) { upsideT = 0; Respawn(); onToast?.Invoke("RESET TO LAST SAFE SPOT"); }

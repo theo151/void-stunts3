@@ -124,7 +124,7 @@ namespace VoidStunts
                 float L = Vector3.Distance(a, b); var tdir = (b - a).normalized;
                 if (shops && h > 8)
                 {
-                    K.Strip(a + tdir * 1.2f + n * .06f + Vector3.up * 3.75f, b - tdir * 1.2f + n * .06f + Vector3.up * 3.75f, n, .3f, .05f, Lib.LedWarm);
+                    K.Strip(a + tdir * 1.2f + n * .12f + Vector3.up * 3.75f, b - tdir * 1.2f + n * .12f + Vector3.up * 3.75f, n, .3f, .05f, Lib.LedWarm);
                     if (C.R() < .5f)
                     {   // awning: a 2.4 m deep canopy tilted down and out over the pavement
                         float c0 = C.R(.05f, .55f), m = C.R(.18f, .4f); var p0 = a + tdir * (L * c0); var p1 = a + tdir * Mathf.Min(L - 1, L * (c0 + m));
@@ -135,7 +135,7 @@ namespace VoidStunts
                 }
                 if (h > 16 && C.R() < signChance && L > 8) C.Sign(a + tdir * C.R(3, L - 3), n, C.R(6, Mathf.Min(24, h - 8)), WORDS[C.rng.Next(WORDS.Length)], C.rng.Next(5));
                 if (C.R() < .22f) { var p = a + tdir * C.R(1, L - 1) + n * .35f; K.Cylinder(p, .18f, h, .2f, 6, Lib.Steel, null); }
-                if (C.R() < .45f) for (int k = 0; k < L / 9; k++) if (C.R() < .5f) { var p = a + tdir * C.R(1, L - 1) + n * .15f; C.veg.Add(Vegetation.Kind.Vine, new Vector3(p.x, h + .1f, p.z), 1, Mathf.Atan2(n.x, n.z) * Mathf.Rad2Deg, new Vector3(C.R(1.2f, 2.4f), C.R(3, Mathf.Min(22, h * .6f)), 1.4f)); }
+                if (C.R() < .45f) for (int k = 0; k < L / 9; k++) if (C.R() < .5f) { var p = a + tdir * C.R(1, L - 1) + n * .45f; C.veg.Add(Vegetation.Kind.Vine, new Vector3(p.x, h + .1f, p.z), 1, Mathf.Atan2(n.x, n.z) * Mathf.Rad2Deg, new Vector3(C.R(1.2f, 2.4f), C.R(3, Mathf.Min(22, h * .6f)), 1.4f)); }
             }
         }
         void Vines(float x0, float z0, float x1, float z1, float y, int n)
@@ -143,7 +143,7 @@ namespace VoidStunts
             for (int k = 0; k < n; k++)
             {
                 int e = C.rng.Next(4); float t = C.R();
-                var p = e == 0 ? new Vector3(Mathf.Lerp(x0, x1, t), y, z0 - .15f) : e == 1 ? new Vector3(Mathf.Lerp(x0, x1, t), y, z1 + .15f) : e == 2 ? new Vector3(x0 - .15f, y, Mathf.Lerp(z0, z1, t)) : new Vector3(x1 + .15f, y, Mathf.Lerp(z0, z1, t));
+                var p = e == 0 ? new Vector3(Mathf.Lerp(x0, x1, t), y, z0 - .45f) : e == 1 ? new Vector3(Mathf.Lerp(x0, x1, t), y, z1 + .45f) : e == 2 ? new Vector3(x0 - .45f, y, Mathf.Lerp(z0, z1, t)) : new Vector3(x1 + .45f, y, Mathf.Lerp(z0, z1, t));
                 C.veg.Add(Vegetation.Kind.Vine, p, 1, e * 90, new Vector3(C.R(1.4f, 2.6f), C.R(3, Mathf.Min(14, y * .8f)), 1.4f));
             }
         }

@@ -117,6 +117,59 @@ namespace VoidStunts
         }
 
         /// <summary>
+        /// A box with chamfered vertical edges and a chamfered top rim (45°, size <paramref name="ch"/>): catches a line of light
+        /// on every edge, which is what makes concrete read as cast rather than as a placeholder. Box collider when tagged.
+        /// </summary>
+        public void ChamferBox(Vector3 center, Vector3 half, Quaternion q, float ch, Material side, Material top = null, string tag = null, bool safe = true, FacadeParams? facade = null, Color? tint = null, bool bottom = false)
+        {
+            Region(center); ch = Mathf.Min(ch, Mathf.Min(half.x, half.z) * .45f, half.y * .45f);
+            Vector3 L(float x, float y, float z) => center + q * new Vector3(x, y, z);
+            float hx = half.x, hz = half.z, y0 = -half.y, y1 = half.y - ch, yt = half.y;
+            // footprint octagon, counter-clockwise seen from above
+            var fp = new[] { new Vector2(hx - ch, -hz), new Vector2(hx, -hz + ch), new Vector2(hx, hz - ch), new Vector2(hx - ch, hz), new Vector2(-hx + ch, hz), new Vector2(-hx, hz - ch), new Vector2(-hx, -hz + ch), new Vector2(-hx + ch, -hz) };
+            var ip = new Vector2[8]; for (int i = 0; i < 8; i++) { var d = fp[i]; ip[i] = new Vector2(d.x - Mathf.Sign(d.x) * ch, d.y - Mathf.Sign(d.y) * ch); }
+            float baseY = center.y - half.y;
+            for (int i = 0; i < 8; i++)
+            {
+                var a = fp[i]; var b = fp[(i + 1) % 8]; var mid = (a + b) / 2; var nl = q * new Vector3(b.y - a.y, 0, -(b.x - a.x)).normalized;
+                if (Vector3.Dot(nl, q * new Vector3(mid.x, 0, mid.y)) < 0) nl = -nl;
+                Vector3 p0 = L(a.x, y0, a.y), p1 = L(b.x, y0, b.y), p2 = L(b.x, y1, b.y), p3 = L(a.x, y1, a.y);
+                bool wall = (i % 2) == 0 && facade.HasValue;
+                if (wall)
+                {
+                    var right = Vector3.Cross(Vector3.up, nl).normalized; float uMin = Mathf.Min(Vector3.Dot(p0, right), Vector3.Dot(p1, right));
+                    Vector2 FU(Vector3 p) => new Vector2(Vector3.Dot(p, right) - uMin, p.y - baseY);
+                    Tri(side, p0, p1, p2, nl, -1, FU(p0), FU(p1), FU(p2), facade, tint); Tri(side, p0, p2, p3, nl, -1, FU(p0), FU(p2), FU(p3), facade, tint);
+                }
+                else Quad(side, p0, p1, p2, p3, nl, tint: tint);
+                // chamfered rim
+                Vector3 q0 = L(a.x, y1, a.y), q1 = L(b.x, y1, b.y), q2 = L(ip[(i + 1) % 8].x, yt, ip[(i + 1) % 8].y), q3 = L(ip[i].x, yt, ip[i].y);
+                Quad(top ?? side, q0, q1, q2, q3, (nl + q * Vector3.up).normalized, 1, tint);
+            }
+            // top cap (convex octagon fan) and optional bottom
+            var tc = L(0, yt, 0);
+            for (int i = 0; i < 8; i++) Tri(top ?? side, tc, L(ip[i].x, yt, ip[i].y), L(ip[(i + 1) % 8].x, yt, ip[(i + 1) % 8].y), q * Vector3.up, 1, tint: tint);
+            if (bottom) { var bc = L(0, y0, 0); for (int i = 0; i < 8; i++) Tri(Lib.Dark, bc, L(fp[i].x, y0, fp[i].y), L(fp[(i + 1) % 8].x, y0, fp[(i + 1) % 8].y), q * Vector3.down, .6f); }
+            if (tag != null)
+            {
+                var go = new GameObject(tag); go.transform.SetParent(colliders, false); go.transform.SetPositionAndRotation(center, q);
+                var bc = go.AddComponent<BoxCollider>(); bc.size = half * 2; bc.sharedMaterial = worldPhys;
+                var st = go.AddComponent<SurfaceTag>(); st.tagName = tag; st.safe = safe;
+            }
+        }
+
+        /// <summary>Raw triangles straight into a chunk buffer with explicit normals/uvs (used by the track ribbon).</summary>
+        public void RawQuad(Material m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, float ao = 1)
+        {
+            Region((a + c) / 2); var buf = B(m); int i0 = buf.v.Count;
+            Vector3[] P = { a, b, c, d }, N = { na, nb, nc, nd }; Vector2[] U = { ua, ub, uc, ud };
+            for (int k = 0; k < 4; k++) { buf.v.Add(P[k]); buf.n.Add(N[k]); buf.uv0.Add(U[k]); buf.uv1.Add(Vector2.zero); buf.uv2.Add(Vector4.zero); buf.c.Add(new Color(1, 1, 1, ao)); }
+            // winding: front face along the supplied normal
+            var gn = Vector3.Cross(b - a, c - a);
+            if (Vector3.Dot(gn, na + nc) >= 0) buf.t.AddRange(new[] { i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3 }); else buf.t.AddRange(new[] { i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2 });
+        }
+
+        /// <summary>
         /// A ramp-like prism: a top profile of (z, y) points extruded across width W, placed by a transform (pos, yaw degrees).
         /// Curved tops get smooth normals. Gets a mesh collider tagged <paramref name="tag"/>.
         /// </summary>
@@ -164,18 +217,13 @@ namespace VoidStunts
                 for (int k = 0; k < tris.Count; k += 3)
                 {
                     Vector3 p0 = P(s * hw, prof[tris[k]].y, prof[tris[k]].x), p1 = P(s * hw, prof[tris[k + 1]].y, prof[tris[k + 1]].x), p2 = P(s * hw, prof[tris[k + 2]].y, prof[tris[k + 2]].x);
-                    Tri(sideMat, p0, p1, p2, want);
-                    // sides are solid too, so the car bumps off a ramp's flank instead of sinking into it
-                    int j = capV.Count; capV.AddRange(new[] { p0, p1, p2 });
-                    if (Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), want) >= 0) capT.AddRange(new[] { j, j + 1, j + 2 }); else capT.AddRange(new[] { j, j + 2, j + 1 });
+                    Tri(sideMat, p0, p1, p2, want); // Tri also adds the side to the ramp's collider (solid flanks)
                 }
             }
             var last = top[nPts - 1];
             if (last.y > .05f)
             {
-                Quad(sideMat, P(-hw, -.5f, last.x), P(hw, -.5f, last.x), P(hw, last.y, last.x), P(-hw, last.y, last.x), q * Vector3.forward);
-                int j = capV.Count; capV.AddRange(new[] { P(-hw, -.5f, last.x), P(hw, -.5f, last.x), P(hw, last.y, last.x), P(-hw, last.y, last.x) });
-                capT.AddRange(new[] { j, j + 1, j + 2, j, j + 2, j + 3, j, j + 2, j + 1, j, j + 3, j + 2 }); // both windings: solid from either side
+                Quad(sideMat, P(-hw, -.5f, last.x), P(hw, -.5f, last.x), P(hw, last.y, last.x), P(-hw, last.y, last.x), q * Vector3.forward); // also enters the collider via Tri
             }
             // collider
             var go = new GameObject(tag); go.transform.SetParent(colliders, false);

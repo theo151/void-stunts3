@@ -17,7 +17,7 @@ namespace VoidStunts
         {
             Mono = Resources.Load<Font>("Fonts/IBMPlexMono-Regular"); MonoBold = Resources.Load<Font>("Fonts/IBMPlexMono-SemiBold"); Wide = Resources.Load<Font>("Fonts/Michroma-Regular");
             if (Mono == null) Mono = Font.CreateDynamicFontFromOSFont("Menlo", 16); if (MonoBold == null) MonoBold = Mono; if (Wide == null) Wide = MonoBold;
-            pill = RoundSprite(64, 32, 2); round = RoundSprite(64, 18, 2); dot = RoundSprite(32, 16, 0); ring = RoundSprite(64, 32, 3, true);
+            pill = RoundSprite(64, 32, 2); round = RoundSprite(64, 10, 1.5f); // one 10-unit corner radius for every panel and button dot = RoundSprite(32, 16, 0); ring = RoundSprite(64, 32, 3, true);
         }
 
         /// <summary>A 9-sliced anti-aliased rounded-rect sprite (corner radius r px of a size×size texture).</summary>

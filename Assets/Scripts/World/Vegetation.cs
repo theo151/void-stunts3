@@ -10,7 +10,7 @@ namespace VoidStunts
     /// </summary>
     public class Vegetation : MonoBehaviour
     {
-        public enum Kind { Broadleaf, Tall, Shrub, Vine }
+        public enum Kind { Broadleaf, Tall, Shrub, Vine, Blossom }
         class Variant { public Mesh mesh, lod; public Kind kind; }
         class Cell { public Bounds b; public readonly List<Matrix4x4>[] perVariant; public Cell(int n) { perVariant = new List<Matrix4x4>[n]; for (int i = 0; i < n; i++) perVariant[i] = new List<Matrix4x4>(); } }
         readonly List<Variant> variants = new();
@@ -27,6 +27,7 @@ namespace VoidStunts
             for (int i = 0; i < 2; i++) variants.Add(new Variant { kind = Kind.Tall, mesh = BuildTree(Kind.Tall, i + 4, 15 + i * 3), lod = BuildTree(Kind.Tall, i + 4, 15 + i * 3, true) });
             for (int i = 0; i < 2; i++) variants.Add(new Variant { kind = Kind.Shrub, mesh = BuildTree(Kind.Shrub, i + 6, 2.4f + i) });
             variants.Add(new Variant { kind = Kind.Vine, mesh = BuildVine() });
+            for (int i = 0; i < 2; i++) variants.Add(new Variant { kind = Kind.Blossom, mesh = BuildTree(Kind.Broadleaf, i + 10, 9 + i * 2.5f), lod = BuildTree(Kind.Broadleaf, i + 10, 9 + i * 2.5f, true) }); // cherry
         }
         public void Clear() { cells.Clear(); }
         float R() => (float)rng.NextDouble();
@@ -62,7 +63,7 @@ namespace VoidStunts
                     var mesh = d > lodDistance && variants[v].lod != null ? variants[v].lod : variants[v].mesh; bool vine = variants[v].kind == Kind.Vine;
                     for (int sub = 0; sub < mesh.subMeshCount; sub++)
                     {
-                        var mat = vine ? Lib.Vines : sub == 0 ? Lib.Bark : Lib.Leaves;
+                        var mat = vine ? Lib.Vines : sub == 0 ? Lib.Bark : variants[v].kind == Kind.Blossom ? Lib.Blossom : Lib.Leaves;
                         var rp = new RenderParams(mat) { worldBounds = cell.b, shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = 0 };
                         for (int s = 0; s < list.Count; s += 1023)
                         {

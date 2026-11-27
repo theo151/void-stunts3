@@ -25,7 +25,7 @@ namespace VoidStunts.EditorTools
     public static class BuildScript
     {
         const string RenderDir = "Assets/Resources/Rendering";
-        public const string Version = "0.10.0";
+        public const string Version = "0.12.0";
 
         [MenuItem("Void Stunts/Configure Project")]
         public static void Configure()

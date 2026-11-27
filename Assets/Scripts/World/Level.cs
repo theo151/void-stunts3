@@ -75,12 +75,13 @@ namespace VoidStunts
             float h = word.Length > 2 ? word.Length * 1.35f : 2.2f, w = h * aspect;
             var n = wallNormal.normalized;
             var right = Vector3.Cross(Vector3.up, n).normalized;
-            var center = basePos + Vector3.up * y + (blade ? n * (w / 2 + .5f) : n * .08f);
+            var center = basePos + Vector3.up * y + (blade ? n * (w / 2 + .5f) : n * .25f);
             var face = blade ? right : n; // blade signs face along the street
-            SignFace(mat, center, Quaternion.LookRotation(-face, Vector3.up), w, h);
+            // each face sits just outside the sign's dark body (±0.08 m), never inside it or flush with a wall
+            SignFace(mat, center + (blade ? face * .1f : Vector3.zero), Quaternion.LookRotation(-face, Vector3.up), w, h);
             if (blade)
             {
-                SignFace(mat, center, Quaternion.LookRotation(face, Vector3.up), w, h);
+                SignFace(mat, center - face * .1f, Quaternion.LookRotation(face, Vector3.up), w, h);
                 kit.Box(center, new Vector3(.08f, h / 2 + .15f, w / 2 + .15f), Quaternion.LookRotation(n, Vector3.up), Lib.Dark);
                 kit.Box(basePos + Vector3.up * (y + h / 2 - .2f) + n * .3f, new Vector3(.06f, .06f, .3f), Quaternion.LookRotation(n), Lib.Steel);
             }
@@ -115,8 +116,14 @@ namespace VoidStunts
         public abstract string Name { get; }
         public abstract string Blurb { get; }
         public virtual int Look => 0;
+        /// <summary>Time-trial circuit (laps + checkpoints) rather than a freestyle sandbox.</summary>
+        public virtual bool IsRace => false;
+        /// <summary>Default atmosphere preset for this level (-1 = keep the player's choice).</summary>
+        public virtual int Atmosphere => -1;
         public abstract (string id, string text)[] Goals { get; }
         public virtual bool Gap(AirInfo a, Vector3 landPos) => false;
+        /// <summary>A named landing (e.g. a race shortcut): returns a goal id or null.</summary>
+        public virtual string Special(AirInfo a, Vector3 landPos) => null;
         /// <summary>Lets a level refine the surface tag a landing reports (e.g. terrain on a mesa top).</summary>
         public virtual string LandTag(string tag, Vector3 p) => tag;
         public abstract void Build(LevelContext c);

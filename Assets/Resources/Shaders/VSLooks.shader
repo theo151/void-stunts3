@@ -19,7 +19,7 @@ Shader "VoidStunts/Looks"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             float _VS_From, _VS_To, _VS_WipeR, _VS_Flash, _VS_LineAmt;
-            float4 _VS_WipeC; float4 _VS_Volt;
+            float4 _VS_WipeC; float4 _VS_Volt; float _VS_Pixel;
 
             static float2 RES; static float DPR;
             static float3 COL; static float LINE, L, SKY, VOLTM, R;
@@ -174,16 +174,34 @@ Shader "VoidStunts/Looks"
                 float2 uv = input.texcoord;
                 RES = _BlitTexture_TexelSize.zw; DPR = max(1., min(RES.x, RES.y) / 400.);
                 float2 px = uv * RES; float asp = RES.x / RES.y;
+                // PIXEL render mode: snap the whole frame to a ~300-row grid. Each cell is the box average of its pixels (4 bilinear
+                // taps) rather than one point sample, so cells don't flicker as the camera moves; outlines and looks then run per cell.
+                bool PIX = _VS_Pixel > .5; float cellPx = max(2., floor(min(RES.x, RES.y) / 300. + .5));
+                if (PIX)
+                {
+                    float2 cc = (floor(px / cellPx) + .5) * cellPx; float q = cellPx * .25;
+                    COL = (sceneAt((cc + float2(-q, -q)) / RES) + sceneAt((cc + float2(q, -q)) / RES) + sceneAt((cc + float2(-q, q)) / RES) + sceneAt((cc + float2(q, q)) / RES)) * .25;
+                    px = cc; uv = cc / RES;
+                }
+                else COL = sceneAt(uv);
                 R = length((uv - .5) * float2(asp, 1.) * float2(1., .82));
-                COL = sceneAt(uv); L = lum(COL); VOLTM = voltOf(COL); SKY = isSky(uv);
-                float2 o = float2(DPR * 1.1, DPR * 1.1) / RES;
+                L = lum(COL); VOLTM = voltOf(COL); SKY = isSky(uv);
+                float2 o = (PIX ? float2(cellPx, cellPx) : float2(DPR * 1.1, DPR * 1.1)) / RES;
                 float w0 = rz(uv), wl = rz(uv - float2(o.x, 0.)), wr = rz(uv + float2(o.x, 0.)), wd = rz(uv - float2(0., o.y)), wu = rz(uv + float2(0., o.y));
                 float crease = (abs(wl + wr - 2. * w0) + abs(wd + wu - 2. * w0)) / w0;
                 float sil = (abs(wr - wl) + abs(wu - wd)) / w0;
                 float nearW = 1. - smoothstep(.004, .0016, w0);
                 float el = abs(lum(sceneAt(uv - float2(o.x, 0.))) - lum(sceneAt(uv + float2(o.x, 0.)))) + abs(lum(sceneAt(uv - float2(0., o.y))) - lum(sceneAt(uv + float2(0., o.y))));
                 LINE = saturate(max(smoothstep(.01, .04, crease) * nearW, smoothstep(.05, .16, sil)) + smoothstep(.2, .4, el) * .3);
-                float3 c = look(_VS_From, px, uv);
+                float3 c = (PIX && _VS_From < .5) ? COL : look(_VS_From, px, uv);
+                if (PIX)
+                {
+                    // a one-cell outline on the near side of depth silhouettes: the car, the parapets and each tower read as shapes
+                    float edgeN = max(max(w0 - wl, w0 - wr), max(w0 - wd, w0 - wu)) / w0;
+                    float ol = smoothstep(.12, .3, edgeN) * (1. - SKY);
+                    c = lerp(c, c * float3(.22, .2, .28), ol * .85);
+                    c = floor(c * 22. + .5) / 22.;   // a gentle posterize: banded light, no dithering noise
+                }
                 if (_VS_WipeR > 0.)
                 {
                     float dd = distance(px, _VS_WipeC.xy), w = 1. - smoothstep(_VS_WipeR - 22. * DPR, _VS_WipeR, dd);
@@ -193,7 +211,7 @@ Shader "VoidStunts/Looks"
                 }
                 if (_VS_From > .5 || _VS_WipeR > 0.) c *= lerp(.86, 1., smoothstep(1.25, .45, length((uv - .5) * float2(asp * .9, 1.))));
                 c = lerp(c, float3(1, 1, 1), _VS_Flash * .35);
-                c += (h12(px + frac(_Time.y) * 91.) - .5) * .01;
+                if (!PIX) c += (h12(px + frac(_Time.y) * 91.) - .5) * .01;
                 return half4(SRGBToLinear(saturate(c)), 1);
             }
             ENDHLSL

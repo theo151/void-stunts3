@@ -3,6 +3,8 @@ Shader "VoidStunts/Foliage"
 {
     Properties
     {
+        _ZOffF ("Depth offset factor", Float) = 0
+        _ZOffU ("Depth offset units", Float) = 0
         _BaseMap ("Leaves (RGBA)", 2D) = "white" {}
         _NormalMap ("Leaf normal", 2D) = "bump" {}
         _BaseColor ("Tint", Color) = (1,1,1,1)
@@ -14,6 +16,7 @@ Shader "VoidStunts/Foliage"
     {
         Tags { "RenderType" = "TransparentCutout" "RenderPipeline" = "UniversalPipeline" "Queue" = "AlphaTest" }
         Cull Off
+        Offset [_ZOffF], [_ZOffU]   // vines are pulled toward the camera in depth so they never fight the wall they hang on
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         CBUFFER_START(UnityPerMaterial)

@@ -12,9 +12,9 @@ namespace VoidStunts
     {
         public enum State { Menu, Loading, Count, Play, Free, End }
         public State state = State.Menu; bool paused;
-        public Level[] Levels = { new CityLevel(), new CanyonLevel(), new ProvingLevel() };
+        public Level[] Levels = { new TrackLevel(), new CityLevel(), new CanyonLevel(), new ProvingLevel() };
         public Camera camera3d; public ChaseCamera cam; public Atmos atmos; public Looks looks; public CarController car; public CarVisual visual; public TyreTracks tracks;
-        public TouchInput input; public SynthAudio sound; public GameUI ui; public Fx fx; public Vegetation veg; public Scoring score;
+        public TouchInput input; public SynthAudio sound; public GameUI ui; public Fx fx; public Vegetation veg; public Scoring score; public TimeTrial race;
         LevelContext ctx; Transform levelRoot; int builtLevel = -1; float countT, previewBoost; readonly float[] hubY = new float[4], spin = new float[4];
         float coachT; int coachStep;
 
@@ -29,7 +29,8 @@ namespace VoidStunts
             Lib.Init(); UIKit.Init();
 
             var cg = new GameObject("Camera"); cg.transform.SetParent(transform, false); camera3d = cg.AddComponent<Camera>(); cg.tag = "MainCamera";
-            camera3d.nearClipPlane = .1f; camera3d.farClipPlane = 4200; camera3d.clearFlags = CameraClearFlags.Skybox; camera3d.allowHDR = true;
+            camera3d.nearClipPlane = .3f; camera3d.farClipPlane = 3400; // near .3: 3× more depth precision (WebGL has no reversed-Z)
+            camera3d.clearFlags = CameraClearFlags.Skybox; camera3d.allowHDR = true;
             var cd = camera3d.GetUniversalAdditionalCameraData(); cd.renderPostProcessing = true; cd.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing; cd.antialiasingQuality = AntialiasingQuality.Medium;
             cg.AddComponent<AudioListener>();
 
@@ -71,6 +72,7 @@ namespace VoidStunts
             veg = levelRoot.gameObject.AddComponent<Vegetation>(); veg.Init(camera3d, 7 + i);
             ctx = new LevelContext { kit = new MeshKit(levelRoot), veg = veg, root = levelRoot, rng = new System.Random(1337 + i * 101) };
             L.Build(ctx); ctx.kit.Build(true);
+            atmos.Apply(L.Atmosphere >= 0 && !Settings.atmosPinned ? L.Atmosphere : Settings.atmos);
             Settings.ApplyQuality(veg);
             builtLevel = i; Physics.SyncTransforms();
             car.frozen = true; car.Place(ctx.spawn, ctx.spawnYaw, .9f); tracks.ResetAll(); cam.Snap(ctx.spawnYaw);
@@ -94,7 +96,7 @@ namespace VoidStunts
         public void ToMenu()
         {
             state = State.Menu; paused = false; Time.timeScale = 1; input.active = false; cam.menu = true; car.frozen = true;
-            score = null; looks.ResetLadder(); ui.ShowMenu();
+            score = null; race = null; looks.ResetLadder(); ui.ShowMenu();
             if (ctx != null) { car.Place(ctx.spawn, ctx.spawnYaw, .9f); }
         }
         public void StartRun(bool free)
@@ -110,7 +112,20 @@ namespace VoidStunts
             score.onRing = r => { fx.RingPass(r); Haptics.Play(Haptics.Kind.Success); };
             score.onPad = p => { cam.Kick(); Haptics.Play(Haptics.Kind.Heavy); };
             score.onRespawn = () => { cam.Snap(score.safeYaw); tracks.ResetAll(); };
-            looks.ResetLadder(); ui.ShowHud(!free);
+            race = null; var lvl = Levels[Settings.level];
+            if (lvl.IsRace && lvl is TrackLevel tl)
+            {
+                if (!free)
+                {
+                    race = new TimeTrial(tl.track, car, score, lvl.Id);
+                    race.onGate = (k, t, d) => { ui.Bank(float.IsNaN(d) ? TimeTrial.Fmt(t) : TimeTrial.Delta(d), "GATE " + k + "/" + (tl.track.cps.Count - 1) + "  ·  " + TimeTrial.Fmt(t), d > 0); sound.Sfx("hoop"); Haptics.Play(Haptics.Kind.Light); };
+                    race.onLap = (n, t, best) => { ui.Bank(TimeTrial.Fmt(t), best ? "LAP " + n + "  ·  BEST LAP" : "LAP " + n + "  ·  " + TimeTrial.Delta(race.delta), false); sound.Sfx("mode"); Haptics.Play(Haptics.Kind.Success); score.Goal("lap"); };
+                    race.onFinish = EndRace;
+                    race.onReset = () => ui.Toast("BACK TO THE LAST GATE");
+                }
+                else score.autoSafe = true;
+            }
+            looks.ResetLadder(); ui.ShowHud(!free, race != null);
             state = State.Count; countT = 3.2f; car.frozen = true; input.active = true; coachStep = 0; coachT = 0;
             if (free) { state = State.Free; car.frozen = false; score.scoringOn = true; score.time = 0; ui.Count("GO"); sound.Sfx("go"); }
         }
@@ -126,6 +141,11 @@ namespace VoidStunts
             state = State.End; input.active = false; car.frozen = true; sound.Sfx("end");
             var id = Levels[Settings.level].Id; int best = Settings.Best(id); bool rec = score.score > best; if (rec) Settings.SetBest(id, score.score);
             ui.ShowEnd(score, Mathf.Max(best, score.score), rec);
+        }
+        void EndRace()
+        {
+            state = State.End; input.active = false; car.frozen = true; sound.Sfx("end"); Haptics.Play(Haptics.Kind.Success);
+            ui.ShowRaceEnd(race, score);
         }
         void OnApplicationPause(bool p) { if (p && (state == State.Play || state == State.Free)) Pause(true); }
 
@@ -158,7 +178,9 @@ namespace VoidStunts
             if ((state == State.Play || state == State.Free) && !paused)
             {
                 score.Tick(dt);
-                if (state == State.Play) { score.time -= dt; if (score.time <= 0) { score.time = 0; End(); } } else score.time += dt;
+                if (race != null) { if (state == State.Play) race.Tick(dt); }
+                else if (state == State.Play) { score.time -= dt; if (score.time <= 0) { score.time = 0; End(); } } else score.time += dt;
+                if (race == null && Levels[builtLevel].IsRace && car.rb.position.y < 6) { score.Respawn(); }
                 looks.Tick(dt, true, car.grounded == 0, car.drifting, car.rb.position, m => { ui.Toast("LOOK · " + Looks.NAMES[m] + " · " + Looks.SUBS[m]); sound.Sfx("mode"); });
                 CoachTick(dt);
                 if (Input.GetKeyDown(KeyCode.R)) ResetCar();

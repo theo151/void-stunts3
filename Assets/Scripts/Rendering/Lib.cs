@@ -11,7 +11,7 @@ namespace VoidStunts
         static readonly Dictionary<string, Texture2D> cache = new();
 
         // world
-        public static Material Concrete, ConcreteWarm, Asphalt, Facade, FacadeDark, Moss, Terrain, Steel, Dark, Bark, Leaves, Vines, Volt, Pink;
+        public static Material Concrete, ConcreteWarm, Asphalt, Facade, FacadeDark, Moss, Terrain, Steel, Dark, Bark, Leaves, Vines, Volt, Pink, Blossom;
         public static Material GlassClear, GlassSmoke;
         public static Material LedWhite, LedWarm, LedPink, LedTeal, LedVolt, LedRed;
         // car
@@ -56,7 +56,8 @@ namespace VoidStunts
 
             Leaves = new Material(Foliage) { name = "Leaves", enableInstancing = true };
             Leaves.SetTexture("_BaseMap", Tex("leaves_a")); Leaves.SetTexture("_NormalMap", Tex("leaves_n"));
-            Vines = new Material(Leaves) { name = "Vines" }; Vines.SetFloat("_Wind", 1.6f);
+            Blossom = new Material(Leaves) { name = "Blossom" }; Blossom.SetTexture("_BaseMap", Tex("blossom_a"));
+            Vines = new Material(Leaves) { name = "Vines" }; Vines.SetFloat("_Wind", 1.6f); Vines.SetFloat("_ZOffF", -1); Vines.SetFloat("_ZOffU", -8);
 
             GlassClear = MakeGlass(new Color(.88f, .93f, .95f, .14f));
             GlassSmoke = MakeGlass(new Color(.85f, .9f, .92f, .22f));
