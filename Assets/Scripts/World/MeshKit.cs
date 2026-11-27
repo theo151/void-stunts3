@@ -5,9 +5,12 @@ using UnityEngine.Rendering;
 namespace VoidStunts
 {
     /// <summary>Marks a collider with a gameplay tag (landing goals) and whether it is a safe respawn surface.</summary>
-    public class SurfaceTag : MonoBehaviour { public string tagName = "safe"; public bool safe = true; }
+    public class SurfaceTag : MonoBehaviour { public string tagName = "safe"; public bool safe = true; /** mag-grip: at speed the car sticks to it (walls, pipes, loops) */ public bool grip; }
 
     /// <summary>Facade parameters for the procedural window shader: bay width, storey height, seed, style (0 punched, 1 ribbon, 2 curtain wall, 3 slits).</summary>
+    /// <summary>A point on a swept path: position, right, up and arc length (for texture v).</summary>
+    public struct Frame { public Vector3 p, r, u; public float s; public Frame(Vector3 p, Vector3 r, Vector3 u, float s) { this.p = p; this.r = r; this.u = u; this.s = s; } }
+
     public struct FacadeParams { public float bay, storey, seed, style; public FacadeParams(float b, float s, float seed, float st) { bay = b; storey = s; this.seed = seed; style = st; } }
 
     /// <summary>
@@ -167,6 +170,59 @@ namespace VoidStunts
             // winding: front face along the supplied normal
             var gn = Vector3.Cross(b - a, c - a);
             if (Vector3.Dot(gn, na + nc) >= 0) buf.t.AddRange(new[] { i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3 }); else buf.t.AddRange(new[] { i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2 });
+        }
+
+        /// <summary>
+        /// Sweeps a 2D profile (x along the frame's right, y along its up) along a list of frames: half-pipes, bowls, full pipes,
+        /// loops, wall-ride quarter-pipes. The profile may differ per frame (same point count) so shapes can morph. Normals face
+        /// the profile's left side (the inside of a U drawn left→right), or the other side with <paramref name="flip"/>.
+        /// Builds render quads and chunked mesh colliders (tagged, optionally with mag-grip).
+        /// </summary>
+        public void Sweep(IList<Frame> F, System.Func<int, IList<Vector2>> profile, Material m, bool closedPath = false, string tag = null, bool safe = false,
+            bool grip = false, bool flip = false, float uvU = 1, int colliderEvery = 32, bool render = true, bool collide = true)
+        {
+            int nF = F.Count; if (nF < 2) return; int segs = closedPath ? nF : nF - 1;
+            var colV = new List<Vector3>(); var colT = new List<int>(); int since = 0;
+            void Flush()
+            {
+                if (colT.Count == 0) return;
+                var go = new GameObject(tag ?? "sweep"); go.transform.SetParent(colliders, false);
+                var mesh = new Mesh { indexFormat = IndexFormat.UInt32 }; mesh.SetVertices(colV); mesh.SetTriangles(colT, 0); mesh.RecalculateNormals();
+                var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = mesh; mc.sharedMaterial = worldPhys;
+                var st = go.AddComponent<SurfaceTag>(); st.tagName = tag ?? "ramp"; st.safe = safe; st.grip = grip;
+                colV.Clear(); colT.Clear(); since = 0;
+            }
+            IList<Vector2> profA = profile(0);
+            for (int i = 0; i < segs; i++)
+            {
+                var A = F[i]; var B = F[(i + 1) % nF]; var profB = profile((i + 1) % nF); int nP = profA.Count;
+                Vector3 Pt(Frame f, Vector2 q) => f.p + f.r * q.x + f.u * q.y;
+                Vector3 Nm(Frame f, IList<Vector2> pr, int k)
+                {
+                    var t2 = (pr[Mathf.Min(pr.Count - 1, k + 1)] - pr[Mathf.Max(0, k - 1)]); if (t2.sqrMagnitude < 1e-8f) t2 = Vector2.right; t2.Normalize();
+                    var n2 = flip ? new Vector2(t2.y, -t2.x) : new Vector2(-t2.y, t2.x);
+                    return (f.r * n2.x + f.u * n2.y).normalized;
+                }
+                float uA = 0;
+                for (int k = 0; k < nP - 1; k++)
+                {
+                    float seg = Vector2.Distance(profA[k], profA[k + 1]);
+                    Vector3 a0 = Pt(A, profA[k]), a1 = Pt(A, profA[k + 1]), b1 = Pt(B, profB[k + 1]), b0 = Pt(B, profB[k]);
+                    if ((a0 - a1).sqrMagnitude < 1e-6f && (b0 - b1).sqrMagnitude < 1e-6f) { uA += seg; continue; }
+                    Vector3 na0 = Nm(A, profA, k), na1 = Nm(A, profA, k + 1), nb1 = Nm(B, profB, k + 1), nb0 = Nm(B, profB, k);
+                    if (render) RawQuad(m, a0, a1, b1, b0, na0, na1, nb1, nb0, new Vector2(uA * uvU, A.s), new Vector2((uA + seg) * uvU, A.s), new Vector2((uA + seg) * uvU, B.s), new Vector2(uA * uvU, B.s));
+                    if (collide)
+                    {
+                        int j = colV.Count; colV.Add(a0); colV.Add(a1); colV.Add(b1); colV.Add(b0);
+                        var gn = Vector3.Cross(a1 - a0, b1 - a0);
+                        if (Vector3.Dot(gn, na0 + nb1) >= 0) colT.AddRange(new[] { j, j + 1, j + 2, j, j + 2, j + 3 }); else colT.AddRange(new[] { j, j + 2, j + 1, j, j + 3, j + 2 });
+                    }
+                    uA += seg;
+                }
+                profA = profB;
+                if (collide && ++since >= colliderEvery) Flush();
+            }
+            if (collide) Flush();
         }
 
         /// <summary>

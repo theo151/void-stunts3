@@ -35,7 +35,7 @@ namespace VoidStunts
         {
             var a = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             float[] rs = { .85f, 1f, 1f }, sd = { 130, 190, 280 }, vd = { 520, 760, 1100 }, vs = { 80, 150, 230 }; int[] msaa = { 2, 4, 4 }; // 4× MSAA: clean wheel and arch edges (cheap on Apple GPUs)
-            if (a != null) { a.renderScale = pixel ? .5f : rs[quality]; a.shadowDistance = sd[quality]; a.msaaSampleCount = msaa[quality]; a.shadowCascadeCount = quality == 0 ? 2 : 4; }
+            if (a != null) { a.renderScale = rs[quality]; a.shadowDistance = sd[quality]; a.msaaSampleCount = msaa[quality]; a.shadowCascadeCount = quality == 0 ? 2 : 4; }
             var rd = Resources.Load<UniversalRendererData>("Rendering/VSRenderer");
             #if UNITY_WEBGL
             bool ao = quality > 1;   // browser: screen-space AO shimmers on WebGL, keep it for the sharpest tier only
@@ -46,8 +46,25 @@ namespace VoidStunts
             if (veg != null) { veg.drawDistance = vd[quality]; veg.shadowDistance = vs[quality]; veg.lodDistance = new[] { 150f, 230f, 330f }[quality]; }
             Application.targetFrameRate = hz120 ? 120 : 60; QualitySettings.vSyncCount = 0;
             Haptics.enabled = haptics;
-            // PIXEL render: the image is drawn at a fixed ~320-row grid with a soft palette; the car and track keep full outlines (VSLooks)
+            ApplyRenderScale();
+        }
+
+        /// <summary>
+        /// PIXEL render: the camera genuinely renders ~300 rows and URP upscales with nearest-neighbour, so every texture picks the
+        /// right mip for that size (no shimmer) and MSAA keeps edges steady. SMOOTH renders at the quality tier's scale.
+        /// Call again when the screen size changes.
+        /// </summary>
+        public static void ApplyRenderScale()
+        {
+            var a = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            float[] rs = { .85f, 1f, 1f };
+            if (a != null)
+            {
+                if (pixel) { a.renderScale = Mathf.Clamp(PixelRows / Mathf.Max(1, Mathf.Min(Screen.width, Screen.height)), .1f, 1); a.upscalingFilter = UpscalingFilterSelection.Point; }
+                else { a.renderScale = rs[quality]; a.upscalingFilter = UpscalingFilterSelection.Auto; }
+            }
             Shader.SetGlobalFloat("_VS_Pixel", pixel ? 1 : 0);
         }
+        public const float PixelRows = 300;
     }
 }

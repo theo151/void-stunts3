@@ -10,7 +10,7 @@ namespace VoidStunts
     /// <summary>Everything a level hands to the game: geometry kit, vegetation, rings, pads, spawn, goals.</summary>
     public class LevelContext
     {
-        public MeshKit kit; public Vegetation veg; public Transform root;
+        public MeshKit kit; public Vegetation veg; public Transform root; public Ambience amb;
         public readonly List<Ring> rings = new(); public readonly List<Pad> pads = new();
         public Vector3 spawn; public float spawnYaw; public float extent = 600;
         public System.Random rng;
@@ -28,6 +28,36 @@ namespace VoidStunts
             var arc = Geo.Torus(1, .028f, 6, 12, Mathf.PI * 2 / 8 * .72f);
             for (int i = 0; i < 8; i++) foreach (var z in new[] { .07f, -.07f }) Geo.Obj("Arc", go.transform, arc, ring.led, new Vector3(0, 0, z), new Vector3(0, 0, i / 8f * Mathf.PI * 2), false);
             ring.t = go.transform; rings.Add(ring);
+        }
+
+        static readonly float[] CurtainLen = { 8, 14, 22, 5, 26 }, CurtainW = { 6, 10, 4, 8, 12 };
+        /// <summary>
+        /// Hangs vine curtains along an edge from a to b (a ledge, a cornice, a deck edge), facing <paramref name="outN"/>.
+        /// <paramref name="maxDrop"/> limits how far they may hang (so they never reach a road below); coverage 0…1.
+        /// </summary>
+        public void Drape(Vector3 a, Vector3 b, Vector3 outN, float coverage = .7f, float maxDrop = 1e6f, float scale = 1)
+        {
+            if (veg == null) return; outN.y = 0; if (outN.sqrMagnitude < 1e-4f) return; outN.Normalize();
+            float L = Vector3.Distance(a, b), yaw = Mathf.Atan2(outN.x, outN.z) * Mathf.Rad2Deg; var dir = (b - a) / Mathf.Max(.01f, L);
+            for (float s = R(0, 3); s < L;)
+            {
+                int k = rng.Next(5); int guard = 0; while (CurtainLen[k] * scale > maxDrop && guard++ < 8) k = rng.Next(5);
+                if (CurtainLen[k] * scale > maxDrop) { s += 4; continue; }
+                float w = CurtainW[k] * scale;
+                if (R() < coverage) veg.AddCurtain(k, a + dir * Mathf.Min(L, s + w / 2) + outN * .4f, yaw + R(-8, 8), scale * R(.85f, 1.1f));
+                s += w * R(.7f, 1.05f);
+            }
+        }
+        /// <summary>A giant animated billboard: LED wall in a dark steel frame, a light bar above, vines on the frame corners.</summary>
+        public void Billboard(Vector3 centre, Vector3 facing, float width, int ad, bool vines = true)
+        {
+            facing.y = 0; facing.Normalize(); var r = Vector3.Cross(Vector3.up, facing).normalized; float h = width / 2; var q = Quaternion.LookRotation(facing);
+            kit.Box(centre - facing * .5f, new Vector3(width / 2 + .6f, h / 2 + .6f, .45f), q, Lib.Dark, Lib.Dark, Lib.Dark);
+            var c = centre + facing * .02f;
+            kit.QuadUV(Lib.Ad(ad), c + r * width / 2 - Vector3.up * h / 2, c - r * width / 2 - Vector3.up * h / 2, c - r * width / 2 + Vector3.up * h / 2, c + r * width / 2 + Vector3.up * h / 2,
+                new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1));
+            kit.Strip(centre + Vector3.up * (h / 2 + .7f) - r * (width / 2 + .6f) + facing * .1f, centre + Vector3.up * (h / 2 + .7f) + r * (width / 2 + .6f) + facing * .1f, facing, .25f, .1f, Lib.LedWarm);
+            if (vines) foreach (var sd in new[] { -1f, 1f }) if (R() < .75f) veg.AddCurtain(rng.Next(2) == 0 ? 3 : 0, centre + Vector3.up * (h / 2 + .6f) + r * sd * (width / 2 - R(0, 3)) + facing * .7f, Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg, R(.6f, .9f));
         }
 
         public void AddPad(Vector3 c, Vector3 dir, float v = 30)
@@ -124,6 +154,8 @@ namespace VoidStunts
         public virtual bool Gap(AirInfo a, Vector3 landPos) => false;
         /// <summary>A named landing (e.g. a race shortcut): returns a goal id or null.</summary>
         public virtual string Special(AirInfo a, Vector3 landPos) => null;
+        /// <summary>Called every frame with the car's position: returns a goal id when the car is somewhere special.</summary>
+        public virtual string Where(Vector3 carPos) => null;
         /// <summary>Lets a level refine the surface tag a landing reports (e.g. terrain on a mesa top).</summary>
         public virtual string LandTag(string tag, Vector3 p) => tag;
         public abstract void Build(LevelContext c);

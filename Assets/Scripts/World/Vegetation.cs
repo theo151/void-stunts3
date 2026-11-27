@@ -10,7 +10,7 @@ namespace VoidStunts
     /// </summary>
     public class Vegetation : MonoBehaviour
     {
-        public enum Kind { Broadleaf, Tall, Shrub, Vine, Blossom }
+        public enum Kind { Broadleaf, Tall, Shrub, Vine, Blossom, Curtain }
         class Variant { public Mesh mesh, lod; public Kind kind; }
         class Cell { public Bounds b; public readonly List<Matrix4x4>[] perVariant; public Cell(int n) { perVariant = new List<Matrix4x4>[n]; for (int i = 0; i < n; i++) perVariant[i] = new List<Matrix4x4>(); } }
         readonly List<Variant> variants = new();
@@ -27,6 +27,8 @@ namespace VoidStunts
             for (int i = 0; i < 2; i++) variants.Add(new Variant { kind = Kind.Tall, mesh = BuildTree(Kind.Tall, i + 4, 15 + i * 3), lod = BuildTree(Kind.Tall, i + 4, 15 + i * 3, true) });
             for (int i = 0; i < 2; i++) variants.Add(new Variant { kind = Kind.Shrub, mesh = BuildTree(Kind.Shrub, i + 6, 2.4f + i) });
             variants.Add(new Variant { kind = Kind.Vine, mesh = BuildVine() });
+            // vine curtains at real size (width × length in metres): many strands of leaf cards with a leafy mat along the top edge
+            foreach (var (w, l, sd) in new[] { (6f, 8f, 1), (10f, 14f, 2), (4f, 22f, 3), (8f, 5f, 4), (12f, 26f, 5) }) variants.Add(new Variant { kind = Kind.Curtain, mesh = BuildCurtain(sd, w, l), lod = BuildCurtain(sd, w, l, true) });
             for (int i = 0; i < 2; i++) variants.Add(new Variant { kind = Kind.Blossom, mesh = BuildTree(Kind.Broadleaf, i + 10, 9 + i * 2.5f), lod = BuildTree(Kind.Broadleaf, i + 10, 9 + i * 2.5f, true) }); // cherry
         }
         public void Clear() { cells.Clear(); }
@@ -44,7 +46,8 @@ namespace VoidStunts
             if (!cells.TryGetValue(key, out var cell)) { cell = new Cell(variants.Count); cell.b = new Bounds(pos, Vector3.one); cells[key] = cell; }
             cell.perVariant[idx].Add(m);
             float h = k == Kind.Vine ? 1 : 22 * scale;
-            cell.b.Encapsulate(new Bounds(pos + Vector3.up * (k == Kind.Vine ? -(vineScale?.y ?? 4) / 2 : h / 2), new Vector3(16 * scale, h + 4, 16 * scale)));
+            if (k == Kind.Curtain) cell.b.Encapsulate(new Bounds(pos + Vector3.down * 13 * scale, new Vector3(14, 28, 14) * scale));
+            else cell.b.Encapsulate(new Bounds(pos + Vector3.up * (k == Kind.Vine ? -(vineScale?.y ?? 4) / 2 : h / 2), new Vector3(16 * scale, h + 4, 16 * scale)));
         }
 
         void LateUpdate()
@@ -60,7 +63,7 @@ namespace VoidStunts
                 for (int v = 0; v < variants.Count; v++)
                 {
                     var list = cell.perVariant[v]; if (list.Count == 0) continue;
-                    var mesh = d > lodDistance && variants[v].lod != null ? variants[v].lod : variants[v].mesh; bool vine = variants[v].kind == Kind.Vine;
+                    var mesh = d > lodDistance && variants[v].lod != null ? variants[v].lod : variants[v].mesh; bool vine = variants[v].kind == Kind.Vine || variants[v].kind == Kind.Curtain;
                     for (int sub = 0; sub < mesh.subMeshCount; sub++)
                     {
                         var mat = vine ? Lib.Vines : sub == 0 ? Lib.Bark : variants[v].kind == Kind.Blossom ? Lib.Blossom : Lib.Leaves;
@@ -161,6 +164,51 @@ namespace VoidStunts
             m.SetVertices(b.v); m.SetNormals(b.n); m.SetTangents(b.tan); m.SetUVs(0, b.uv); m.SetColors(b.c);
             m.SetTriangles(b.bark, 0); m.SetTriangles(b.leaf, 1); m.RecalculateBounds();
             if (b.bark.Count == 0) { m.subMeshCount = 2; }
+            return m;
+        }
+        /// <summary>Adds the instance of a specific curtain size class (0 small … 4 huge) facing <paramref name="yawDeg"/>.</summary>
+        public void AddCurtain(int sizeClass, Vector3 pos, float yawDeg, float scale = 1)
+        {
+            int n = 0;
+            for (int i = 0; i < variants.Count; i++) if (variants[i].kind == Kind.Curtain) { if (n == sizeClass) { Put(i, pos, yawDeg, scale); return; } n++; }
+        }
+        void Put(int idx, Vector3 pos, float yawDeg, float scale)
+        {
+            var m = Matrix4x4.TRS(pos, Quaternion.Euler(0, yawDeg, 0), Vector3.one * scale);
+            long key = ((long)Mathf.FloorToInt(pos.x / 120f) << 32) ^ (uint)Mathf.FloorToInt(pos.z / 120f);
+            if (!cells.TryGetValue(key, out var cell)) { cell = new Cell(variants.Count); cell.b = new Bounds(pos, Vector3.one); cells[key] = cell; }
+            cell.perVariant[idx].Add(m); cell.b.Encapsulate(new Bounds(pos + Vector3.down * 13 * scale, new Vector3(14, 28, 14) * scale));
+        }
+        static Mesh BuildCurtain(int seed, float W, float L, bool lod = false)
+        {
+            var b = new Build(); var rr = new System.Random(seed * 3571 + 7); float R() => (float)rr.NextDouble();
+            void Card(Vector3 c, float size, float yaw, float pitch, float roll, int tile, float flex)
+            {
+                float u0 = (tile % 2) * .5f, v0 = (tile / 2) * .5f;
+                var rot = Quaternion.Euler(pitch, yaw, roll); var right = rot * Vector3.right * size * .5f; var upv = rot * Vector3.up * size * .5f; var nrm = rot * Vector3.forward;
+                int i0 = b.v.Count;
+                Vector3[] P = { c - right - upv, c + right - upv, c + right + upv, c - right + upv }; Vector2[] U = { new(u0, 1 - v0 - .5f), new(u0 + .5f, 1 - v0 - .5f), new(u0 + .5f, 1 - v0), new(u0, 1 - v0) };
+                float tint = .8f + R() * .3f;
+                for (int j = 0; j < 4; j++) { b.v.Add(P[j]); b.n.Add((nrm * 1.4f + Vector3.forward).normalized); var tg = right.normalized; b.tan.Add(new Vector4(tg.x, tg.y, tg.z, 1)); b.uv.Add(U[j]); b.c.Add(new Color(tint, tint, tint * .95f, flex)); }
+                b.leaf.AddRange(new[] { i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3 });
+            }
+            // strands
+            float k2 = lod ? 2.1f : 1;
+            for (float x = -W / 2 + .3f; x <= W / 2; x += (.6f + R() * .25f) * k2)
+            {
+                float len = L * (R() < .25f ? .2f + R() * .3f : .55f + R() * .45f), z = R() * .5f, sway = (R() - .5f) * .6f;
+                for (float y = .3f; y < len; y += (.55f + R() * .15f) * k2)
+                {
+                    float t = y / len, size = Mathf.Lerp(1.15f, .6f, t * t) * (.8f + R() * .4f) * (lod ? 1.7f : 1);
+                    var c = new Vector3(x + sway * t * t + (R() - .5f) * .2f, -y, z + .1f * t);
+                    Card(c, size, (R() - .5f) * 100, (R() - .5f) * 30, (R() - .5f) * 60, R() < .8f ? 2 : 0, Mathf.Clamp01(y / 6f) * .9f + .1f);
+                }
+            }
+            // the leafy mat along the top edge hides where the strands start
+            for (float x = -W / 2; x <= W / 2; x += .7f * k2) for (int k = 0; k < (lod ? 1 : 2); k++)
+                Card(new Vector3(x + (R() - .5f) * .4f, -.15f - R() * .5f, .25f + R() * .4f), 1f + R() * .4f, (R() - .5f) * 50, -50 + (R() - .5f) * 40, R() * 360, R() < .7f ? 2 : 0, .05f);
+            var m = new Mesh { indexFormat = IndexFormat.UInt32, subMeshCount = 1 };
+            m.SetVertices(b.v); m.SetNormals(b.n); m.SetTangents(b.tan); m.SetUVs(0, b.uv); m.SetColors(b.c); m.SetTriangles(b.leaf, 0); m.RecalculateBounds();
             return m;
         }
         static Mesh BuildVine()

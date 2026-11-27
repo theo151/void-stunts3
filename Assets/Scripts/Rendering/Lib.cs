@@ -13,7 +13,7 @@ namespace VoidStunts
         // world
         public static Material Concrete, ConcreteWarm, Asphalt, Facade, FacadeDark, Moss, Terrain, Steel, Dark, Bark, Leaves, Vines, Volt, Pink, Blossom;
         public static Material GlassClear, GlassSmoke;
-        public static Material LedWhite, LedWarm, LedPink, LedTeal, LedVolt, LedRed;
+        public static Material LedWhite, LedWarm, LedPink, LedTeal, LedVolt, LedRed, Beacon, Beacon2, Petal;
         // car
         public static Material Paint, Trim, Tyre, WheelFace, WheelCap, Graphite, Alu, Ink, Spring, Board, CellWhite, LensBlack, Nozzle, Core, CarLed, TailLed, TailX;
 
@@ -64,6 +64,8 @@ namespace VoidStunts
 
             LedWhite = Led(new Color(1, 1, 1), 3.2f); LedWarm = Led(new Color(1f, .66f, .36f), 3f); LedPink = Led(new Color(1f, .38f, .62f), 3f);
             LedTeal = Led(new Color(.3f, 1f, .9f), 2.6f); LedVolt = Led(new Color(.83f, 1f, 0f), 2.4f); LedRed = Led(new Color(1f, .09f, .09f), 2.6f);
+            Beacon = Led(new Color(1f, .1f, .08f), 3f); Beacon.name = "Beacon"; Beacon.SetFloat("_FarDim", 0); Beacon2 = new Material(Beacon) { name = "Beacon2" };
+            Petal = new Material(Blossom) { name = "Petal", enableInstancing = true };
 
             // car (frozen VS-02 v0.8 materials)
             Paint = Surf(null, 1, Color.white, hex: false, macro: 0); Paint.SetFloat("_UVMode", 1);
@@ -75,12 +77,24 @@ namespace VoidStunts
             CellWhite = Solid(new Color(.87f, .875f, .863f), .5f, 0f); LensBlack = Solid(new Color(.04f, .043f, .047f), .05f, .2f);
             Nozzle = Solid(new Color(.75f, .753f, .76f), .32f, 1f); Nozzle.SetFloat("_Cull", 0);
             Board = Surf(null, 1, Color.white, hex: false, macro: 0); Board.SetFloat("_UVMode", 1); Board.SetTexture("_BaseMap", Tex("board_a")); Board.SetFloat("_Rough", .6f);
+            foreach (var m in new[] { Paint, Trim, Tyre, WheelFace, WheelCap, Graphite, Alu, Ink, Spring, CellWhite, LensBlack, Nozzle, Board }) m.SetFloat("_Toon", 1); // crisp sprite shading in PIXEL mode
             Core = Led(new Color(.06f, .06f, .065f), 1f); Core.SetFloat("_FarDim", 0);
             CarLed = Led(Color.white, 3f); CarLed.SetFloat("_FarDim", 0);
             TailLed = Led(Color.white, 1.65f); TailLed.SetFloat("_FarDim", 0);
             TailX = Led(new Color(1.4f, .12f, .12f), 1f); TailX.SetFloat("_FarDim", 0);
         }
 
+        static readonly Dictionary<int, Material> ads = new();
+        public static readonly string[] AdNames = { "ad_loft", "ad_slurp", "ad_mutual", "ad_skybrew", "ad_robopup", "ad_walls", "ad_moon", "ad_clouds" };
+        /// <summary>An animated billboard: an 8-frame sprite sheet (4×2) played as a flipbook on an LED wall.</summary>
+        public static Material Ad(int i)
+        {
+            i = ((i % AdNames.Length) + AdNames.Length) % AdNames.Length;
+            if (ads.TryGetValue(i, out var m)) return m;
+            m = new Material(Emissive) { name = AdNames[i], enableInstancing = true }; m.SetTexture("_BaseMap", Tex(AdNames[i])); m.SetColor("_BaseColor", Color.white);
+            m.SetFloat("_Intensity", 1.35f); m.SetFloat("_FarDim", .25f); m.SetVector("_Flip", new Vector4(4, 2, 8, 2.5f + i % 3 * .7f)); m.SetFloat("_Screen", 160);
+            ads[i] = m; return m;
+        }
         public static Material Surf(string set, float tiling, Color tint, float rough = 1, float metal = 0, bool hex = true, float macro = 1, float grime = 0)
         {
             var m = new Material(Surface) { enableInstancing = true, name = set ?? "Solid" };

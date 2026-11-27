@@ -72,8 +72,8 @@ namespace VoidStunts
             var sub = T(menu, "VS-02  ·  PROTOTYPE  ·  V" + Application.version, 9, Ink60, TextAnchor.UpperLeft); var sr = sub.rectTransform; sr.anchorMin = sr.anchorMax = new Vector2(0, 1); sr.pivot = new Vector2(0, 1); sr.sizeDelta = new Vector2(300, 14); sr.anchoredPosition = new Vector2(23, -46);
 
             // the card
-            var L = game.Levels; int n = L.Length; int cols = portrait ? (n > 3 ? 2 : n) : 1, rowsN = Mathf.CeilToInt(n / (float)cols);
-            float tileH = portrait ? (n > 3 ? 62 : 86) : (n > 3 ? 48 : 58), gap = 6;
+            var L = game.Levels; int n = L.Length; int cols = portrait ? (n > 3 ? 2 : n) : (n > 4 ? 2 : 1), rowsN = Mathf.CeilToInt(n / (float)cols);
+            float tileH = portrait ? (n > 3 ? 62 : 86) : (cols > 1 ? 54 : n > 3 ? 48 : 58), gap = 6;
             float cardH = 38 + rowsN * (tileH + gap) - gap + 14 + 46 + 64 + 44;
             var card = R("Card", menu); Fill(card, PaperC);
             if (portrait) { card.anchorMin = new Vector2(0, 0); card.anchorMax = new Vector2(1, 0); card.pivot = new Vector2(.5f, 0); card.offsetMin = new Vector2(10, 10); card.offsetMax = new Vector2(-10, 10 + cardH); }
@@ -89,7 +89,7 @@ namespace VoidStunts
                 int k = i; bool on = Settings.level == i; int cI = i % cols, rI = i / cols;
                 var b = Btn(card, "", on ? Ink : Field, Ink, 10, () => { if (Settings.level != k) game.SelectLevel(k); }, null, true);
                 var r = (RectTransform)b.transform;
-                if (portrait) { float ty = y + rI * (tileH + gap); r.anchorMin = new Vector2((float)cI / cols, 1); r.anchorMax = new Vector2((float)(cI + 1) / cols, 1); r.pivot = new Vector2(.5f, 1); r.offsetMin = new Vector2(cI == 0 ? 16 : gap / 2, -ty - tileH); r.offsetMax = new Vector2(cI == cols - 1 ? -16 : -gap / 2, -ty); }
+                if (portrait || cols > 1) { float ty = y + rI * (tileH + gap); r.anchorMin = new Vector2((float)cI / cols, 1); r.anchorMax = new Vector2((float)(cI + 1) / cols, 1); r.pivot = new Vector2(.5f, 1); r.offsetMin = new Vector2(cI == 0 ? 16 : gap / 2, -ty - tileH); r.offsetMax = new Vector2(cI == cols - 1 ? -16 : -gap / 2, -ty); }
                 else TopStrip(r, y + i * (tileH + gap), tileH, 16, 16);
                 Color fg = on ? White : Ink, fg2 = on ? White70 : Ink60;
                 var nm = T(r, L[i].Name, 12, fg, TextAnchor.UpperLeft, UIKit.Wide); TopStrip(nm.rectTransform, compact ? 9 : 11, 16, 12, 8);
@@ -97,12 +97,12 @@ namespace VoidStunts
                 string bestS;
                 if (L[i].IsRace) { float bl2 = PlayerPrefs.GetFloat("vs.lap." + L[i].Id, 0); bestS = bl2 > 0 ? "LAP " + TimeTrial.Fmt(bl2) : "—"; }
                 else { int best = Settings.Best(L[i].Id); bestS = best > 0 ? "BEST " + best.ToString("N0") : "—"; }
-                var be = T(r, bestS, 8, fg2, portrait ? TextAnchor.LowerLeft : TextAnchor.UpperRight, UIKit.MonoBold);
-                if (portrait) { var br = be.rectTransform; br.anchorMin = new Vector2(0, 0); br.anchorMax = new Vector2(1, 0); br.pivot = new Vector2(0, 0); br.offsetMin = new Vector2(compact ? 40 : 12, compact ? 7 : 9); br.offsetMax = new Vector2(-8, compact ? 19 : 21); }
+                var be = T(r, bestS, 8, fg2, portrait || cols > 1 ? TextAnchor.LowerLeft : TextAnchor.UpperRight, UIKit.MonoBold);
+                if (portrait || cols > 1) { var br = be.rectTransform; br.anchorMin = new Vector2(0, 0); br.anchorMax = new Vector2(1, 0); br.pivot = new Vector2(0, 0); br.offsetMin = new Vector2(compact ? 40 : 12, compact ? 7 : 9); br.offsetMax = new Vector2(-8, compact ? 19 : 21); }
                 else TopStrip(be.rectTransform, 10, 12, 12, 12);
                 if (on) { var bar = At("Sel", r, new Vector2(0, 0), new Vector2(0, 0), new Vector2(12, portrait && !compact ? 30 : compact ? 11 : 10), new Vector2(18, 3)); bar.gameObject.AddComponent<Image>().color = Volt; }
             }
-            y += portrait ? rowsN * (tileH + gap) - gap + 14 : n * (tileH + gap) + 8;
+            y += portrait || cols > 1 ? rowsN * (tileH + gap) - gap + 14 : n * (tileH + gap) + 8;
 
             // mode: a segmented control
             var seg = R("Mode", card); Fill(seg, Field, UIKit.CardSprite); TopStrip(seg, y, 36, 16, 16);

@@ -19,7 +19,7 @@ namespace VoidStunts.EditorTools
             {
                 ti.textureType = TextureImporterType.Default; ti.sRGBTexture = true; ios.format = TextureImporterFormat.ASTC_6x6;
                 if (n.StartsWith("leaves") || n.StartsWith("blossom") || n.StartsWith("livery") || n.StartsWith("board")) { ti.alphaIsTransparency = true; ti.alphaSource = TextureImporterAlphaSource.FromInput; ios.format = TextureImporterFormat.ASTC_5x5; }
-                if (n.StartsWith("livery") || n.StartsWith("board") || n.StartsWith("sign") || n.StartsWith("banner")) ti.wrapMode = TextureWrapMode.Clamp;
+                if (n.StartsWith("livery") || n.StartsWith("board") || n.StartsWith("sign") || n.StartsWith("banner") || n.StartsWith("ad_")) ti.wrapMode = TextureWrapMode.Clamp;
             }
             ti.SetPlatformTextureSettings(ios);
         }

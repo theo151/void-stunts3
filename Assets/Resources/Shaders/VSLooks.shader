@@ -19,7 +19,7 @@ Shader "VoidStunts/Looks"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             float _VS_From, _VS_To, _VS_WipeR, _VS_Flash, _VS_LineAmt;
-            float4 _VS_WipeC; float4 _VS_Volt; float _VS_Pixel;
+            float4 _VS_WipeC; float4 _VS_Volt; float _VS_Pixel; float4 _VS_Mist; float4 _VS_MistC;
 
             static float2 RES; static float DPR;
             static float3 COL; static float LINE, L, SKY, VOLTM, R;
@@ -174,19 +174,13 @@ Shader "VoidStunts/Looks"
                 float2 uv = input.texcoord;
                 RES = _BlitTexture_TexelSize.zw; DPR = max(1., min(RES.x, RES.y) / 400.);
                 float2 px = uv * RES; float asp = RES.x / RES.y;
-                // PIXEL render mode: snap the whole frame to a ~300-row grid. Each cell is the box average of its pixels (4 bilinear
-                // taps) rather than one point sample, so cells don't flicker as the camera moves; outlines and looks then run per cell.
-                bool PIX = _VS_Pixel > .5; float cellPx = max(2., floor(min(RES.x, RES.y) / 300. + .5));
-                if (PIX)
-                {
-                    float2 cc = (floor(px / cellPx) + .5) * cellPx; float q = cellPx * .25;
-                    COL = (sceneAt((cc + float2(-q, -q)) / RES) + sceneAt((cc + float2(q, -q)) / RES) + sceneAt((cc + float2(-q, q)) / RES) + sceneAt((cc + float2(q, q)) / RES)) * .25;
-                    px = cc; uv = cc / RES;
-                }
-                else COL = sceneAt(uv);
+                // PIXEL render mode: the camera already renders ~300 rows (URP render scale + point upscale), so this pass works on
+                // real pixels: no snapping here, just a 1-pixel outline and a gentle posterize below.
+                bool PIX = _VS_Pixel > .5;
+                COL = sceneAt(uv);
                 R = length((uv - .5) * float2(asp, 1.) * float2(1., .82));
                 L = lum(COL); VOLTM = voltOf(COL); SKY = isSky(uv);
-                float2 o = (PIX ? float2(cellPx, cellPx) : float2(DPR * 1.1, DPR * 1.1)) / RES;
+                float2 o = (PIX ? float2(1., 1.) : float2(DPR * 1.1, DPR * 1.1)) / RES;
                 float w0 = rz(uv), wl = rz(uv - float2(o.x, 0.)), wr = rz(uv + float2(o.x, 0.)), wd = rz(uv - float2(0., o.y)), wu = rz(uv + float2(0., o.y));
                 float crease = (abs(wl + wr - 2. * w0) + abs(wd + wu - 2. * w0)) / w0;
                 float sil = (abs(wr - wl) + abs(wu - wd)) / w0;
@@ -194,13 +188,29 @@ Shader "VoidStunts/Looks"
                 float el = abs(lum(sceneAt(uv - float2(o.x, 0.))) - lum(sceneAt(uv + float2(o.x, 0.)))) + abs(lum(sceneAt(uv - float2(0., o.y))) - lum(sceneAt(uv + float2(0., o.y))));
                 LINE = saturate(max(smoothstep(.01, .04, crease) * nearW, smoothstep(.05, .16, sil)) + smoothstep(.2, .4, el) * .3);
                 float3 c = (PIX && _VS_From < .5) ? COL : look(_VS_From, px, uv);
+                if (_VS_Mist.x > 0 && SKY < .5)
+                {
+                    // height mist: exponential density below _VS_Mist.y, integrated along the view ray (camera → pixel)
+                    float dz = rawDepth(uv);
+                    #if !UNITY_REVERSED_Z
+                    dz = lerp(UNITY_NEAR_CLIP_VALUE, 1, dz);   // WebGL / GL: depth is 0…1, clip space −1…1
+                    #endif
+                    float3 wp = ComputeWorldSpacePosition(uv, dz, UNITY_MATRIX_I_VP);
+                    float3 cp = _WorldSpaceCameraPos; float dist = length(wp - cp), f = _VS_Mist.z;
+                    float y0 = cp.y - _VS_Mist.y, dy = wp.y - cp.y, k = dy / f;
+                    float I = dist * exp(-max(y0, -40.) / f) * (abs(k) > 1e-3 ? (1. - exp(-k)) / k : 1.);
+                    float m = 1. - exp(-_VS_Mist.x * max(I, 0.));
+                    c = lerp(c, _VS_MistC.rgb, saturate(m) * .92);
+                }
                 if (PIX)
                 {
                     // a one-cell outline on the near side of depth silhouettes: the car, the parapets and each tower read as shapes
                     float edgeN = max(max(w0 - wl, w0 - wr), max(w0 - wd, w0 - wu)) / w0;
-                    float ol = smoothstep(.12, .3, edgeN) * (1. - SKY);
-                    c = lerp(c, c * float3(.22, .2, .28), ol * .85);
-                    c = floor(c * 22. + .5) / 22.;   // a gentle posterize: banded light, no dithering noise
+                    // near things (the car, the road edge, a passing pillar) get a firmer line than the distant city
+                    float near = 1. - smoothstep(14., 60., 1. / w0);
+                    float ol = smoothstep(lerp(.12, .05, near), lerp(.3, .14, near), edgeN) * (1. - SKY);
+                    c = lerp(c, c * float3(.2, .17, .26), ol * lerp(.7, .95, near));
+                    c = floor(c * 24. + .5) / 24.;   // a gentle posterize: banded light, no dithering noise
                 }
                 if (_VS_WipeR > 0.)
                 {

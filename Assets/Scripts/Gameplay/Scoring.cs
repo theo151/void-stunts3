@@ -68,6 +68,13 @@ namespace VoidStunts
         {
             clock += dt; if (crashT > 0) crashT -= dt;
             var t = car.transform; var up = t.up; var pos = car.rb.position; var vel = car.rb.linearVelocity; float speed = vel.magnitude;
+            // riding goals: on a grip surface, up the wall (tag) or upside down on it (tag_top); and places the level marks
+            if (car.gripping >= 2)
+            {
+                string tg = null; foreach (var w in car.wheels) if (w.hit && w.tag != null && w.tag.grip) { tg = w.tag.tagName; break; }
+                if (tg != null) { if (up.y < .35f) Goal(tg); if (up.y < -.6f) Goal(tg + "_top"); }
+            }
+            var where = level.Where(pos); if (where != null) Goal(where);
             if (car.grounded == 0)
             {
                 airT += dt;
@@ -145,7 +152,7 @@ namespace VoidStunts
                     // a pad only fires for a car running with it (within ~40°); crossing it or driving it backwards does nothing
                     float along = hs > 3 ? (vel.x * p.d.x + vel.z * p.d.z) / hs : (fh.x * p.d.x + fh.z * p.d.z) / fl, head = (fh.x * p.d.x + fh.z * p.d.z) / fl;
                     if (along < .76f || head < .7f) { p.cool = .25f; p.ok = 0; continue; }
-                    var dir = Vector3.Lerp(hs > .1f ? hv / hs : p.d, p.d, .5f).normalized;
+                    var dir = hs > 2 ? hv / hs : p.d;   // speed only along the way you're already going: a pad never shoves you sideways
                     float v = Vector3.Dot(vel, dir); if (v < p.v) car.rb.linearVelocity = vel + dir * (p.v - Mathf.Max(v, 0));
                     car.fuel = 1; p.cool = .8f; onPad?.Invoke(p); onSfx?.Invoke("pad");
                 }

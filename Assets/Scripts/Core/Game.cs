@@ -12,7 +12,7 @@ namespace VoidStunts
     {
         public enum State { Menu, Loading, Count, Play, Free, End }
         public State state = State.Menu; bool paused;
-        public Level[] Levels = { new TrackLevel(), new CityLevel(), new CanyonLevel(), new ProvingLevel() };
+        public Level[] Levels = { new TrackLevel(), new ParkLevel(), new CityLevel(), new CanyonLevel(), new ProvingLevel() };
         public Camera camera3d; public ChaseCamera cam; public Atmos atmos; public Looks looks; public CarController car; public CarVisual visual; public TyreTracks tracks;
         public TouchInput input; public SynthAudio sound; public GameUI ui; public Fx fx; public Vegetation veg; public Scoring score; public TimeTrial race;
         LevelContext ctx; Transform levelRoot; int builtLevel = -1; float countT, previewBoost; readonly float[] hubY = new float[4], spin = new float[4];
@@ -70,7 +70,8 @@ namespace VoidStunts
             if (levelRoot) Destroy(levelRoot.gameObject);
             levelRoot = new GameObject("Level_" + L.Id).transform; levelRoot.SetParent(transform, false);
             veg = levelRoot.gameObject.AddComponent<Vegetation>(); veg.Init(camera3d, 7 + i);
-            ctx = new LevelContext { kit = new MeshKit(levelRoot), veg = veg, root = levelRoot, rng = new System.Random(1337 + i * 101) };
+            var amb = levelRoot.gameObject.AddComponent<Ambience>(); amb.Init(camera3d);
+            ctx = new LevelContext { kit = new MeshKit(levelRoot), veg = veg, root = levelRoot, amb = amb, rng = new System.Random(1337 + i * 101) };
             L.Build(ctx); ctx.kit.Build(true);
             atmos.Apply(L.Atmosphere >= 0 && !Settings.atmosPinned ? L.Atmosphere : Settings.atmos);
             Settings.ApplyQuality(veg);
@@ -152,7 +153,8 @@ namespace VoidStunts
         // ---------------- coach ----------------
         static readonly (string verb, string text)[] COACH = {
             ("gas", "RIGHT THUMB · HOLD FOR GAS"), ("steer", "LEFT THUMB · SLIDE SIDEWAYS TO STEER"), ("boost", "RIGHT THUMB · SLIDE OR FLICK UP FOR ROCKET"),
-            ("hop", "LEFT THUMB · FLICK UP TO HOP"), ("flick", "IN THE AIR · SLIDE OR FLICK TO ROTATE · HOLD STILL TO CATCH") };
+            ("hop", "LEFT THUMB · FLICK UP TO HOP"), ("flick", "IN THE AIR · SLIDE OR FLICK TO ROTATE · HOLD STILL TO CATCH"),
+            ("fly", "IN THE AIR · NOSE FORWARD, TILT TO BANK AND TURN LIKE A PLANE"), ("airbrake", "IN THE AIR · RIGHT THUMB DOWN TO AIR-BRAKE") };
         void CoachDone(string v) { if (coachStep < COACH.Length && COACH[coachStep].verb == v) { coachStep++; coachT = 0; } }
         void CoachTick(float dt)
         {
@@ -162,12 +164,16 @@ namespace VoidStunts
             if (c.verb == "steer" && Mathf.Abs(car.inp.steer) > .3f && coachT > .8f) CoachDone("steer");
             if (c.verb == "boost" && car.boosting) CoachDone("boost");
             if (c.verb == "flick" && car.grounded == 0 && (car.inp.pitch != 0 || car.inp.roll != 0 || car.inp.spin != 0)) CoachDone("flick");
+            if (c.verb == "fly" && car.flying && Mathf.Abs(car.inp.roll) > .3f && coachT > .6f) CoachDone("fly");
+            if (c.verb == "airbrake" && car.airBraking) CoachDone("airbrake");
             ui.Coach(coachStep < COACH.Length ? COACH[coachStep].text : "");
         }
 
         // ---------------- frame ----------------
+        int scrW, scrH;
         void Update()
         {
+            if (Screen.width != scrW || Screen.height != scrH) { scrW = Screen.width; scrH = Screen.height; Settings.ApplyRenderScale(); }
             float dt = Time.deltaTime;
             if (state == State.Count && !paused)
             {
